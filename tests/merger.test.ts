@@ -179,3 +179,25 @@ describe('mergeResults — publicationsByYear', () => {
     expect(Object.keys(result.publicationsByYear)).toHaveLength(1);
   });
 });
+
+describe('mergeResults — Unicode titles', () => {
+  it('retains Cyrillic and CJK publications and merges punctuation variants', () => {
+    const a = makeSource('google-scholar', [
+      { title: 'Изследване на изкуствения интелект', citations: 10 },
+      { title: '人工智能研究', citations: 3 },
+    ]);
+    const b = makeSource('open-alex', [
+      { title: 'Изследване на изкуствения интелект.', citations: 12 },
+      { title: '人工智能研究。', citations: 4 },
+    ]);
+    const result = mergeResults([a, b], 'test');
+    expect(result.publications).toHaveLength(2);
+    expect(result.publications.map(p => p.citations).sort((a, b) => a - b)).toEqual([4, 12]);
+  });
+
+  it('preserves accented letters and normalizes equivalent Unicode forms', () => {
+    const a = makeSource('google-scholar', [{ title: 'Étude du café' }]);
+    const b = makeSource('open-alex', [{ title: 'E\u0301tude du cafe\u0301.' }]);
+    expect(mergeResults([a, b], 'test').publications).toHaveLength(1);
+  });
+});
