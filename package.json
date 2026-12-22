@@ -1,6 +1,6 @@
 {
   "name": "astro-research-publications",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Astro integration that syncs your academic publications from Google Scholar, Semantic Scholar, OpenAlex, and/or ORCID and renders a publications page.",
   "type": "module",
   "packageManager": "pnpm@11.27.1",
@@ -55,13 +55,13 @@
   "peerDependencies": {
     "astro": "^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0"
   },
-  "dependencies": {
-    "cheerio": "^1.2.0"
-  },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "astro": "^7.4.12",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "@types/node": "^26.6.12",
+    "astro": "^7.5.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "node-html-parser": "^9.0.22"
   }
 }

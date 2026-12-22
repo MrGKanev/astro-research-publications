@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { parse, type HTMLElement } from 'node-html-parser';
 import type { Publication, CoAuthor, CitationStats, SourceResult } from '../types.js';
 import { generateId } from '../merger.js';
 
@@ -19,29 +19,28 @@ async function fetchPage(url: string): Promise<string> {
   return res.text();
 }
 
-function parsePublications($: cheerio.CheerioAPI): Publication[] {
+function parsePublications($: HTMLElement): Publication[] {
   const publications: Publication[] = [];
-  $('#gsc_a_b .gsc_a_tr').each((_, row) => {
-    const $row = $(row);
-    const titleEl = $row.find('.gsc_a_at');
-    const title = titleEl.text().trim();
+  $.querySelectorAll('#gsc_a_b .gsc_a_tr').forEach((row) => {
+    const titleEl = row.querySelector('.gsc_a_at');
+    const title = titleEl?.text.trim() ?? '';
     if (!title) return;
 
-    const relHref = titleEl.attr('href') ?? '';
+    const relHref = titleEl?.getAttribute('href') ?? '';
     const scholarUrl = relHref ? `${BASE_URL}${relHref}` : null;
 
-    const grayEls = $row.find('.gs_gray');
-    const authorsRaw = $(grayEls[0]).text().trim();
+    const grayEls = row.querySelectorAll('.gs_gray');
+    const authorsRaw = grayEls[0]?.text.trim() ?? '';
     const authors = authorsRaw.split(',').map((a) => a.trim()).filter(Boolean);
-    const venue = $(grayEls[1]).text().trim();
+    const venue = grayEls[1]?.text.trim() ?? '';
 
-    const yearText = $row.find('.gsc_a_y span').text().trim();
+    const yearText = row.querySelector('.gsc_a_y span')?.text.trim() ?? '';
     const year = yearText ? parseInt(yearText, 10) : null;
 
-    const citEl = $row.find('.gsc_a_c a');
-    const citText = citEl.text().trim();
+    const citEl = row.querySelector('.gsc_a_c a');
+    const citText = citEl?.text.trim() ?? '';
     const citations = citText && citText !== '*' ? parseInt(citText, 10) : 0;
-    const citHref = citEl.attr('href');
+    const citHref = citEl?.getAttribute('href');
     const citationsUrl = citHref ? `${BASE_URL}${citHref}` : null;
 
     publications.push({ id: generateId(title), title, authors, venue, year, citations, scholarUrl, citationsUrl, sources: ['google-scholar'] });
@@ -49,14 +48,14 @@ function parsePublications($: cheerio.CheerioAPI): Publication[] {
   return publications;
 }
 
-function parseStats($: cheerio.CheerioAPI): CitationStats {
-  const sinceHeader = $('#gsc_rsb_st thead th').eq(2).text().trim();
+function parseStats($: HTMLElement): CitationStats {
+  const sinceHeader = $.querySelectorAll('#gsc_rsb_st thead th')[2]?.text.trim() ?? '';
   const sinceMatch = sinceHeader.match(/\d{4}/);
   const sinceYear = sinceMatch ? parseInt(sinceMatch[0], 10) : new Date().getFullYear() - 5;
 
-  const rows = $('#gsc_rsb_st tbody tr');
+  const rows = $.querySelectorAll('#gsc_rsb_st tbody tr');
   function val(rowIdx: number, colIdx: number): number {
-    return parseInt($(rows[rowIdx]).find('td').eq(colIdx).text().trim(), 10) || 0;
+    return parseInt(rows[rowIdx]?.querySelectorAll('td')[colIdx]?.text.trim() ?? '', 10) || 0;
   }
 
   return {
@@ -70,13 +69,13 @@ function parseStats($: cheerio.CheerioAPI): CitationStats {
   };
 }
 
-function parseCitationsByYear($: cheerio.CheerioAPI): Record<string, number> {
+function parseCitationsByYear($: HTMLElement): Record<string, number> {
   const result: Record<string, number> = {};
   const years: string[] = [];
-  $('.gsc_g_t').each((_, el) => { years.push($(el).text().trim()); });
+  $.querySelectorAll('.gsc_g_t').forEach((el) => { years.push(el.text.trim()); });
   const counts: number[] = [];
-  $('.gsc_g_a').each((_, el) => {
-    const countText = $(el).find('.gsc_g_al').text().trim();
+  $.querySelectorAll('.gsc_g_a').forEach((el) => {
+    const countText = el.querySelector('.gsc_g_al')?.text.trim() ?? '';
     counts.push(parseInt(countText, 10) || 0);
   });
   years.forEach((year, i) => {
@@ -85,18 +84,17 @@ function parseCitationsByYear($: cheerio.CheerioAPI): Record<string, number> {
   return result;
 }
 
-function parseCoAuthors($: cheerio.CheerioAPI): CoAuthor[] {
+function parseCoAuthors($: HTMLElement): CoAuthor[] {
   const coAuthors: CoAuthor[] = [];
-  $('.gsc_rsb_a_desc').each((_, el) => {
-    const $el = $(el);
-    const anchor = $el.find('a').first();
-    const name = anchor.text().trim();
+  $.querySelectorAll('.gsc_rsb_a_desc').forEach((el) => {
+    const anchor = el.querySelector('a');
+    const name = anchor?.text.trim() ?? '';
     if (!name) return;
 
-    const href = anchor.attr('href') ?? '';
+    const href = anchor?.getAttribute('href') ?? '';
     const scholarUrl = href.startsWith('http') ? href : href ? `${BASE_URL}${href}` : null;
 
-    const rawAffiliation = $el.find('.gsc_rsb_a_ext').text().trim();
+    const rawAffiliation = el.querySelector('.gsc_rsb_a_ext')?.text.trim() ?? '';
     const affiliation = rawAffiliation
       ? rawAffiliation.replace(/\s*Verified email at\s+\S+/i, '').trim() || null
       : null;
@@ -109,23 +107,23 @@ function parseCoAuthors($: cheerio.CheerioAPI): CoAuthor[] {
 export async function fetchGoogleScholar(profileId: string): Promise<SourceResult> {
   const url = `${BASE_URL}/citations?user=${encodeURIComponent(profileId)}&hl=en&pagesize=100&sortby=pubdate`;
   const html = await fetchPage(url);
-  const $ = cheerio.load(html);
+  const $ = parse(html);
 
-  if ($('#gs_captcha_f').length || html.includes('detected unusual traffic')) {
+  if ($.querySelector('#gs_captcha_f') || html.includes('detected unusual traffic')) {
     throw new Error('Google Scholar returned a CAPTCHA / bot-detection page.');
   }
 
-  const profileName = $('#gsc_prf_in').text().trim() || profileId;
+  const profileName = $.querySelector('#gsc_prf_in')?.text.trim() || profileId;
   let publications = parsePublications($);
 
-  if (publications.length === 0 && $('#gsc_a_b').length === 0) {
+  if (publications.length === 0 && !$.querySelector('#gsc_a_b')) {
     throw new Error(
       `[astro-research-publications] Google Scholar returned a page with no publications table for profile "${profileId}". ` +
       'The page structure may have changed, or the profile ID is incorrect.',
     );
   }
 
-  const hasMore = $('#gsc_bpf_more').length > 0 && !$('#gsc_bpf_more').prop('disabled');
+  const hasMore = !!$.querySelector('#gsc_bpf_more') && !$.querySelector('#gsc_bpf_more')!.hasAttribute('disabled');
   if (hasMore) {
     const BATCH = 5;
     let cstart = 100;
@@ -135,8 +133,8 @@ export async function fetchGoogleScholar(profileId: string): Promise<SourceResul
       const pages = await Promise.all(
         offsets.map(async (offset) => {
           const h = await fetchPage(`${BASE_URL}/citations?user=${encodeURIComponent(profileId)}&hl=en&pagesize=100&sortby=pubdate&cstart=${offset}`);
-          const $p = cheerio.load(h);
-          return { pubs: parsePublications($p), hasMore: $p('#gsc_bpf_more').length > 0 && !$p('#gsc_bpf_more').prop('disabled') };
+          const $p = parse(h);
+          return { pubs: parsePublications($p), hasMore: !!$p.querySelector('#gsc_bpf_more') && !$p.querySelector('#gsc_bpf_more')!.hasAttribute('disabled') };
         }),
       );
       let lastNonEmpty = -1;
